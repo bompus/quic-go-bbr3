@@ -5,15 +5,21 @@ measurements that came with it. I wrote it to test whether the sender explains w
 `cloudflared` over QUIC downloads at about half the rate of `cloudflared` over HTTP/2 through
 a quick tunnel.
 
-This is an experiment, not a supported library. It is not wired to any setting: the patch
-replaces the Reno sender quic-go builds today.
+This is an experiment, not a supported library. The original v0.64.1 patch
+(`bbr3-quic-go.patch`) replaces the Reno sender quic-go builds directly with no setting; the
+newer v0.67.0 patch (`bbr3-quic-go-v0.67.0.patch`) is opt-in through quic-go's
+`Config.CongestionControl` (`quic.CongestionControlBBR3`, defaulting to NewReno).
 
 ## What is here
 
 | Path | What it is |
 | --- | --- |
-| `bbr3-quic-go.patch` | The sender (`internal/congestion/bbr3_sender.go`, about 1,350 lines), a simulation test, and a 6-line change to `internal/ackhandler/sent_packet_handler.go` that swaps `NewCubicSender(..., true /* use Reno */)` for `NewBBR3Sender`. Applies to quic-go v0.64.1 and to upstream commit `432b156` |
-| quic-go branch [`bbr3-v0.64.1`](https://github.com/bompus/quic-go/tree/bbr3-v0.64.1) | The same patch as one commit on top of quic-go v0.64.1 and the two commits Cloudflare's fork holds beyond v0.59.1 (`729b8673` custom max UDP payload size, `5d6220aa` BoringSSL). This is the tree the `cloudflared` binaries below were built from |
+| `bbr3-quic-go-v0.67.0.patch` | Opt-in BBRv3 (`Config.CongestionControl = quic.CongestionControlBBR3`) for quic-go v0.67.0, including simulation, `sentPacketHandler` (qlog and path migration) and `synctest`/`simnet` bulk-transfer tests. Applies cleanly to official upstream v0.67.0 and to the Cloudflare v0.67.0 fork base |
+| quic-go branch [`bbr3-v0.67.0`](https://github.com/bompus/quic-go/tree/bbr3-v0.67.0) | Official upstream quic-go v0.67.0 (`a5535ff8`) plus `bbr3-quic-go-v0.67.0.patch` |
+| quic-go branch [`bbr3-cloudflare-v0.67.0`](https://github.com/bompus/quic-go/tree/bbr3-cloudflare-v0.67.0) | quic-go v0.67.0 plus Cloudflare's three commits from `cloudflare/v0.66.0` (`MaxUDPPayloadSize`, `retryQueue` capacity/buffer release, `PacketDropRetryQueueFull` qlog) and `bbr3-quic-go-v0.67.0.patch` |
+| quic-go branch [`bbr3-cloudflare-v0.66.0`](https://github.com/bompus/quic-go/tree/bbr3-cloudflare-v0.66.0) | `cloudflare/quic-go` branch `cloudflare/v0.66.0` plus opt-in `Config.EnableBBR3` (backs [cloudflare/quic-go#5](https://github.com/cloudflare/quic-go/pull/5)) |
+| `bbr3-quic-go.patch` | The original always-on sender (`internal/congestion/bbr3_sender.go`, about 1,350 lines), a simulation test, and a 6-line change to `internal/ackhandler/sent_packet_handler.go` that swaps `NewCubicSender(..., true /* use Reno */)` for `NewBBR3Sender`. Applies to quic-go v0.64.1 and to upstream commit `432b156` |
+| quic-go branch [`bbr3-v0.64.1`](https://github.com/bompus/quic-go/tree/bbr3-v0.64.1) | The v0.64.1 patch as one commit on top of quic-go v0.64.1 and the two commits Cloudflare's fork held beyond v0.59.1 (`729b8673` custom max UDP payload size, `5d6220aa` BoringSSL). This is the tree the `cloudflared` binaries in the results below were built from |
 | `harness/` | The test script, its summary script and the origin server it downloads from |
 | `data/` | The raw results: `runs-four-arm.tsv` (first run), `runs-five-arm.tsv` (second run) and `lab-runs.tsv` (lab matrix) |
 
@@ -46,7 +52,14 @@ This is how the binaries in the results were built.
    `replace github.com/quic-go/quic-go => /path/to/quic-go`.
 4. Build `cloudflared` as usual.
 
-To apply the patch to another tree yourself: `git apply bbr3-quic-go.patch`.
+To apply the v0.64.1 patch to another tree yourself: `git apply bbr3-quic-go.patch`.
+
+For quic-go v0.67.0, check out `bbr3-v0.67.0` (official upstream) or `bbr3-cloudflare-v0.67.0`
+(with Cloudflare's fork commits) from `https://github.com/bompus/quic-go`, or run
+`git apply bbr3-quic-go-v0.67.0.patch` on a v0.67.0 tree, and set
+`CongestionControl: quic.CongestionControlBBR3` on `quic.Config`. Live `cloudflared` tunnel
+benchmarks have not been re-run on v0.67.0; the measurements below are from the v0.64.1 and
+`432b156` builds.
 
 ## Results
 
